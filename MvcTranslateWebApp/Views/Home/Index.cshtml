@@ -1,0 +1,218 @@
+@model MvcTranslateWebApp.Models.TranslateViewModel
+@{
+    ViewData["Title"] = "Translator";
+}
+
+<h2 class="mb-4">Azure Translator</h2>
+
+@* ── Language selector widget (same JS as the chat artifact) ── *@
+<div id="langSelectorRoot" class="mb-4"></div>
+
+@* ── Translation form ── *@
+<form asp-action="Index" method="post">
+    @Html.AntiForgeryToken()
+
+    @* Hidden fields populated by the JS selector *@
+    <input type="hidden" asp-for="TargetLanguageCode"   id="hTargetCode" />
+    <input type="hidden" asp-for="TargetLanguageName"   id="hTargetName" />
+    <input type="hidden" asp-for="SourceLanguageCode"   id="hSourceCode" />
+    <input type="hidden" asp-for="SourceLanguageName"   id="hSourceName" />
+    <input type="hidden" asp-for="SupportsCloud"        id="hCloud" />
+    <input type="hidden" asp-for="SupportsContainers"   id="hContainers" />
+    <input type="hidden" asp-for="SupportsCustom"       id="hCustom" />
+    <input type="hidden" asp-for="SupportsAutoDetect"   id="hAuto" />
+    <input type="hidden" asp-for="SupportsDictionary"   id="hDict" />
+    <input type="hidden" asp-for="SupportsLlm"          id="hLlm" />
+    <input type="hidden" asp-for="SupportsAdaptive"     id="hAdaptive" />
+
+    @* Selected language summary *@
+    <div id="selectedSummary" class="alert alert-info d-none mb-3">
+        Translating to: <strong id="summaryName"></strong>
+        (<code id="summaryCode"></code>) —
+        <span id="summaryServices"></span> services supported.
+    </div>
+
+    <div class="mb-3">
+        <label asp-for="InputText" class="form-label">Text to translate</label>
+        <textarea asp-for="InputText" class="form-control" rows="5"
+                  placeholder="Enter text here…"></textarea>
+        <span asp-validation-for="InputText" class="text-danger small"></span>
+    </div>
+
+    <button type="submit" id="btnTranslate" class="btn btn-primary" disabled>
+        Translate
+    </button>
+
+    @* ── Results ── *@
+    @if (Model.HasError)
+    {
+        <div class="alert alert-danger mt-4">@Model.ErrorMessage</div>
+    }
+
+    @if (Model.HasResult)
+    {
+        <div class="card mt-4">
+            <div class="card-header d-flex justify-content-between align-items-center">
+                <span>
+                    Translation → <strong>@Model.TargetLanguageName</strong>
+                    (@Model.TargetLanguageCode)
+                </span>
+                @if (!string.IsNullOrEmpty(Model.DetectedLanguage))
+                {
+                    <span class="badge bg-secondary">
+                        Detected source: @Model.DetectedLanguage
+                    </span>
+                }
+            </div>
+            <div class="card-body">
+                <p class="card-text" style="white-space: pre-wrap;">@Model.TranslatedText</p>
+            </div>
+        </div>
+    }
+</form>
+
+@section Scripts {
+<script>
+// ── Inline language data (mirrors the widget) ──────────────────────────────
+const SERVICES = [
+  { key:'cloud',      label:'Cloud Text'         },
+  { key:'containers', label:'Containers'          },
+  { key:'custom',     label:'Custom Translator'   },
+  { key:'auto',       label:'Auto Detect'         },
+  { key:'dict',       label:'Dictionary'          },
+  { key:'llm',        label:'LLM'                 },
+  { key:'adaptive',   label:'Adaptive'            },
+];
+
+const SERVICE_COLORS = {
+  cloud:'#378ADD', containers:'#1D9E75', custom:'#D85A30',
+  auto:'#BA7517',  dict:'#7F77DD',       llm:'#D4537E', adaptive:'#639922'
+};
+
+const RAW = [
+  ["Afrikaans","af",1,1,1,1,1,0,0],["Albanian","sq",1,1,0,1,0,0,0],["Amharic","am",1,1,0,1,0,0,0],["Arabic","ar",1,1,1,1,1,1,0],["Armenian","hy",1,1,0,1,0,0,0],["Assamese","as",1,1,1,1,0,0,0],["Azerbaijani (Latin)","az",1,1,0,1,0,0,0],["Bangla","bn",1,1,1,1,1,1,0],["Bashkir","ba",1,1,0,1,0,0,0],["Basque","eu",1,1,0,1,0,0,0],["Bhojpuri","bho",1,1,0,0,0,0,0],["Bodo","brx",1,1,0,0,0,0,0],["Bosnian (Latin)","bs",1,1,1,1,1,0,0],["Bulgarian","bg",1,1,1,1,1,1,0],["Cantonese (Traditional)","yue",1,1,0,1,0,0,0],["Catalan","ca",1,1,1,1,1,1,0],["Chhattisgarhi","hne",1,1,0,0,0,0,0],["Chinese (Literary)","lzh",1,1,0,0,0,0,0],["Chinese Simplified","zh-Hans",1,1,1,1,1,1,0],["Chinese Traditional","zh-Hant",1,1,1,1,0,1,0],["chiShona","sn",1,1,0,0,0,0,0],["Croatian","hr",1,1,1,1,1,1,0],["Czech","cs",1,1,1,1,1,1,0],["Danish","da",1,1,1,1,1,1,0],["Dari","prs",1,1,0,1,0,0,0],["Divehi","dv",1,1,0,1,0,0,0],["Dogri","doi",1,0,0,0,0,0,0],["Dutch","nl",1,1,1,1,1,1,0],["English","en",1,1,1,1,1,1,1],["Estonian","et",1,1,1,1,0,1,0],["Faroese","fo",1,1,0,1,0,0,0],["Fijian","fj",1,1,1,1,0,0,0],["Filipino","fil",1,1,1,0,0,1,0],["Finnish","fi",1,1,1,1,1,1,0],["French","fr",1,1,1,1,1,1,1],["French (Canada)","fr-ca",1,1,1,0,0,1,1],["Galician","gl",1,1,0,1,0,0,0],["Georgian","ka",1,1,0,1,0,0,0],["German","de",1,1,1,1,1,1,1],["Greek","el",1,1,1,1,1,1,0],["Gujarati","gu",1,1,1,1,0,1,0],["Haitian Creole","ht",1,1,0,1,1,0,0],["Hausa","ha",1,1,0,1,0,0,0],["Hebrew","he",1,1,1,1,1,1,0],["Hindi","hi",1,1,1,1,1,1,0],["Hmong Daw (Latin)","mww",1,1,0,1,1,0,0],["Hungarian","hu",1,1,1,1,1,1,0],["Icelandic","is",1,1,1,1,1,1,0],["Igbo","ig",1,1,0,1,0,0,0],["Indonesian","id",1,1,1,1,1,1,0],["Inuinnaqtun","ikt",1,1,0,0,0,0,0],["Inuktitut","iu",1,1,1,1,0,0,0],["Inuktitut (Latin)","iu-Latn",1,1,0,1,0,0,0],["Irish","ga",1,1,1,1,0,0,0],["Italian","it",1,1,1,1,1,1,1],["Japanese","ja",1,1,1,1,1,1,0],["Kannada","kn",1,1,1,1,0,1,0],["Kashmiri","ks",1,1,0,0,0,0,0],["Kazakh","kk",1,1,0,1,0,0,0],["Khmer","km",1,1,0,1,0,0,0],["Kinyarwanda","rw",1,1,0,1,0,0,0],["Klingon","tlh-Latn",1,0,0,1,1,0,0],["Klingon (plqaD)","tlh-Piqd",1,0,0,1,0,0,0],["Konkani","gom",1,1,0,0,0,0,0],["Korean","ko",1,1,1,1,1,1,0],["Kurdish (Central)","ku",1,1,0,1,0,0,0],["Kurdish (Northern)","kmr",1,1,0,0,0,0,0],["Kyrgyz (Cyrillic)","ky",1,1,0,1,0,0,0],["Lao","lo",1,1,0,1,0,0,0],["Latvian","lv",1,1,1,1,1,1,0],["Lithuanian","lt",1,1,1,1,1,1,0],["Lingala","ln",1,1,0,0,0,0,0],["Lower Sorbian","dsb",1,0,0,0,0,0,0],["Luganda","lug",1,1,0,0,0,0,0],["Macedonian","mk",1,1,0,1,0,0,0],["Maithili","mai",1,1,0,0,0,0,0],["Malagasy","mg",1,1,1,1,0,0,0],["Malay (Latin)","ms",1,1,1,1,1,0,0],["Malayalam","ml",1,1,1,1,0,1,0],["Maltese","mt",1,1,1,1,1,0,0],["Manipuri","mni",1,1,0,0,0,0,0],["Maori","mi",1,1,1,1,0,0,0],["Marathi","mr",1,1,1,1,0,1,0],["Mongolian (Cyrillic)","mn-Cyrl",1,1,0,1,0,0,0],["Mongolian (Traditional)","mn-Mong",1,1,0,0,0,0,0],["Myanmar","my",1,1,0,1,0,0,0],["Nepali","ne",1,1,0,1,0,0,0],["Norwegian Bokmål","nb",1,1,1,1,1,1,0],["Nyanja","nya",1,1,0,0,0,0,0],["Odia","or",1,1,1,1,0,0,0],["Pashto","ps",1,1,0,1,0,0,0],["Persian","fa",1,1,1,1,1,1,0],["Polish","pl",1,1,1,1,1,1,0],["Portuguese (Brazil)","pt",1,1,1,1,1,1,0],["Portuguese (Portugal)","pt-pt",1,1,1,0,0,1,0],["Punjabi","pa",1,1,1,1,0,1,0],["Queretaro Otomi","otq",1,1,0,1,0,0,0],["Romanian","ro",1,1,1,1,1,1,0],["Rundi","run",1,1,0,0,0,0,0],["Russian","ru",1,1,1,1,1,1,0],["Samoan (Latin)","sm",1,1,1,1,0,0,0],["Serbian (Cyrillic)","sr-Cyrl",1,1,0,1,0,1,0],["Serbian (Latin)","sr-Latn",1,1,1,1,1,0,0],["Sesotho","st",1,1,0,0,0,0,0],["Sesotho sa Leboa","nso",1,1,0,0,0,0,0],["Setswana","tn",1,1,0,0,0,0,0],["Sindhi","sd",1,1,0,1,0,0,0],["Sinhala","si",1,1,0,1,0,0,0],["Slovak","sk",1,1,1,1,1,1,0],["Slovenian","sl",1,1,1,1,1,1,0],["Somali (Arabic)","so",1,1,0,1,0,0,0],["Spanish","es",1,1,1,1,1,1,1],["Swahili (Latin)","sw",1,1,1,0,1,1,0],["Swedish","sv",1,1,1,1,1,1,0],["Tahitian","ty",1,1,1,1,0,0,0],["Tamil","ta",1,1,1,1,1,1,0],["Tatar (Latin)","tt",1,1,0,1,0,0,0],["Telugu","te",1,1,1,1,0,1,0],["Thai","th",1,1,1,1,1,1,0],["Tibetan","bo",1,1,0,1,0,0,0],["Tigrinya","ti",1,1,0,1,0,0,0],["Tongan","to",1,1,1,1,0,0,0],["Turkish","tr",1,1,1,1,1,1,0],["Turkmen (Latin)","tk",1,1,0,1,0,0,0],["Ukrainian","uk",1,1,1,1,1,1,0],["Upper Sorbian","hsb",1,1,0,1,0,0,0],["Urdu","ur",1,1,1,1,1,1,0],["Uyghur (Arabic)","ug",1,1,0,1,0,0,0],["Uzbek (Latin)","uz",1,1,0,1,0,0,0],["Vietnamese","vi",1,1,1,1,1,1,0],["Welsh","cy",1,1,1,1,1,0,0],["Xhosa","xh",1,1,0,1,0,0,0],["Yoruba","yo",1,1,0,1,0,0,0],["Yucatec Maya","yua",1,1,0,1,0,0,0],["Zulu","zu",1,1,0,1,0,1,0]
+];
+
+const DATA = RAW.map(r => ({
+    name: r[0], code: r[1],
+    caps: { cloud:r[2], containers:r[3], custom:r[4], auto:r[5], dict:r[6], llm:r[7], adaptive:r[8] }
+}));
+
+// ── DOM shortcuts ──────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+
+let selected = null;
+let activeFilters = new Set();
+
+// ── Build selector UI ──────────────────────────────────────────────────────
+function buildSelector() {
+    const root = $('langSelectorRoot');
+    root.innerHTML = `
+      <div style="border:1px solid #dee2e6;border-radius:.5rem;padding:1rem;background:#fff;">
+        <div class="fw-semibold mb-2">Select target language</div>
+        <div id="svcPills" class="d-flex flex-wrap gap-2 mb-3"></div>
+        <div class="d-flex gap-2 align-items-center mb-2">
+          <input id="langSearch" type="text" class="form-control form-control-sm"
+                 placeholder="Search languages…" oninput="renderGrid()" style="max-width:260px;" />
+          <span id="langCount" class="text-muted small"></span>
+        </div>
+        <div id="langGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));
+             gap:8px;max-height:340px;overflow-y:auto;padding-right:4px;"></div>
+      </div>`;
+
+    // service pills
+    const pillContainer = $('svcPills');
+    SERVICES.forEach(s => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-outline-secondary btn-sm';
+        btn.dataset.key = s.key;
+        btn.innerHTML = `<span style="display:inline-block;width:8px;height:8px;border-radius:50%;
+                          background:${SERVICE_COLORS[s.key]};margin-right:5px;"></span>${s.label}`;
+        btn.onclick = () => {
+            if (activeFilters.has(s.key)) { activeFilters.delete(s.key); btn.classList.remove('active','btn-secondary'); btn.classList.add('btn-outline-secondary'); }
+            else                          { activeFilters.add(s.key);    btn.classList.add('active','btn-secondary');    btn.classList.remove('btn-outline-secondary'); }
+            renderGrid();
+        };
+        pillContainer.appendChild(btn);
+    });
+
+    renderGrid();
+}
+
+function getFiltered() {
+    const q = ($('langSearch')?.value ?? '').toLowerCase();
+    return DATA
+        .filter(l => {
+            const mq = !q || l.name.toLowerCase().includes(q) || l.code.toLowerCase().includes(q);
+            const mf = activeFilters.size === 0 || [...activeFilters].every(k => l.caps[k]);
+            return mq && mf;
+        })
+        .sort((a,b) => scoreOf(b)-scoreOf(a) || a.name.localeCompare(b.name));
+}
+
+function scoreOf(l) { return Object.values(l.caps).reduce((a,b)=>a+b,0); }
+
+function renderGrid() {
+    const filtered = getFiltered();
+    $('langCount').textContent = `${filtered.length} language${filtered.length!==1?'s':''}`;
+    const grid = $('langGrid');
+    grid.innerHTML = '';
+
+    if (!filtered.length) {
+        grid.innerHTML = '<div class="text-muted small p-3">No languages match your filters.</div>';
+        return;
+    }
+
+    filtered.forEach(lang => {
+        const card = document.createElement('div');
+        const isSel = selected === lang.code;
+        card.className = 'border rounded p-2 cursor-pointer ' + (isSel ? 'border-primary bg-primary bg-opacity-10' : '');
+        card.style.cursor = 'pointer';
+        const dots = SERVICES.map(s =>
+            `<span title="${s.label}" style="display:inline-block;width:8px;height:8px;border-radius:50%;
+              background:${lang.caps[s.key] ? SERVICE_COLORS[s.key] : '#dee2e6'};margin-right:3px;"></span>`
+        ).join('');
+        card.innerHTML = `
+          <div class="fw-semibold small ${isSel?'text-primary':''}">${lang.name}</div>
+          <div class="text-muted" style="font-size:11px;font-family:monospace;">${lang.code}</div>
+          <div class="mt-1">${dots}</div>`;
+        card.onclick = () => { selectLang(selected === lang.code ? null : lang); };
+        grid.appendChild(card);
+    });
+}
+
+function selectLang(lang) {
+    selected = lang?.code ?? null;
+
+    // update hidden fields
+    $('hTargetCode').value  = lang?.code ?? '';
+    $('hTargetName').value  = lang?.name ?? '';
+    $('hSourceCode').value  = 'en';   // default source; adjust if you add a source picker
+    $('hSourceName').value  = 'English';
+    $('hCloud').value       = lang?.caps.cloud       ? 'true' : 'false';
+    $('hContainers').value  = lang?.caps.containers  ? 'true' : 'false';
+    $('hCustom').value      = lang?.caps.custom      ? 'true' : 'false';
+    $('hAuto').value        = lang?.caps.auto        ? 'true' : 'false';
+    $('hDict').value        = lang?.caps.dict        ? 'true' : 'false';
+    $('hLlm').value         = lang?.caps.llm         ? 'true' : 'false';
+    $('hAdaptive').value    = lang?.caps.adaptive    ? 'true' : 'false';
+
+    // summary bar
+    const summary = $('selectedSummary');
+    if (lang) {
+        $('summaryName').textContent     = lang.name;
+        $('summaryCode').textContent     = lang.code;
+        $('summaryServices').textContent = `${scoreOf(lang)} / 7`;
+        summary.classList.remove('d-none');
+    } else {
+        summary.classList.add('d-none');
+    }
+
+    $('btnTranslate').disabled = !lang;
+    renderGrid();
+}
+
+document.addEventListener('DOMContentLoaded', buildSelector);
+</script>
+}
